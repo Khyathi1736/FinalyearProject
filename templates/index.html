@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Skin Disease Detection</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #74ebd5 0%, #9face6 100%);
+            margin: 0;
+            text-align: center;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .container {
+            background: white;
+            width: 450px;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.2);
+        }
+
+        .file-section { margin: 20px 0; }
+
+        /* The Round Camera Button */
+        .camera-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: #FF4B2B;
+            color: white;
+            font-size: 30px;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(255, 75, 43, 0.4);
+            transition: transform 0.2s, background 0.3s;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .camera-btn:hover {
+            background: #FF416C;
+            transform: scale(1.05);
+        }
+
+        /* Action Buttons */
+        .action-btn {
+            padding: 12px 24px;
+            margin: 10px;
+            border-radius: 8px;
+            border: none;
+            font-weight: bold;
+            font-size: 16px;
+            color: white;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        
+        .btn-capture { background: #4CAF50; }
+        .btn-capture:hover { background: #45a049; }
+        
+        .btn-predict { background: #007BFF; }
+        .btn-predict:hover { background: #0056b3; }
+
+        video, .preview img, .result img {
+            border-radius: 12px;
+            max-width: 100%;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        video { display: none; background: #000; margin: 10px auto; }
+        .preview { margin-top: 15px; }
+
+        .result {
+            text-align: left;
+            margin-top: 25px;
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 12px;
+            border-left: 5px solid #007BFF;
+        }
+        
+        .error { color: red; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Skin Disease Detection</h2>
+
+    <form id="mainForm" action="/predict_combined" method="POST" enctype="multipart/form-data">
+        
+        <div class="file-section">
+            <input type="file" id="fileInput" name="file" accept="image/*">
+        </div>
+
+        <div>
+            <button type="button" class="camera-btn" onclick="openCamera()" title="Start Live Camera">📷</button>
+        </div>
+
+        <video id="video" width="300" height="225" autoplay></video>
+        
+        <canvas id="canvas" width="300" height="225" style="display:none;"></canvas>
+        
+        <input type="hidden" id="imageData" name="image_data">
+
+        <div id="preview" class="preview"></div>
+
+        <div>
+            <button type="button" class="action-btn btn-capture" onclick="captureImage()">Capture</button>
+            <button type="submit" class="action-btn btn-predict">Predict</button>
+        </div>
+    </form>
+
+    {% if error %}
+        <p class="error">{{ error }}</p>
+    {% endif %}
+
+    {% if result %}
+    <div class="result" id="resultBlock">
+        <h3 style="margin-top: 0;">Result Details</h3>
+        <img src="{{ image_path }}" alt="Analyzed Image">
+        <hr>
+        {% if result.result %}
+            <p>{{ result.result }}</p>
+        {% else %}
+            <p><b>Disease:</b> {{ result.disease }}</p>
+            <p><b>Confidence:</b> {{ result.confidence }}%</p>
+            <p><b>Severity:</b> {{ result.severity }}</p>
+            <p><b>Care:</b> {{ result.care }}</p>
+            <p><b>Food:</b> {{ result.food }}</p>
+            <p><b>Medical:</b> {{ result.medical }}</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const fileInput = document.getElementById('fileInput');
+    const preview = document.getElementById('preview');
+    const imageDataInput = document.getElementById('imageData');
+    const resultBlock = document.getElementById('resultBlock');
+    let stream = null;
+
+    // Clears the old prediction and images whenever the user starts a new action
+    function clearState() {
+        if (resultBlock) resultBlock.style.display = 'none';
+        preview.innerHTML = "";
+        imageDataInput.value = "";
+    }
+
+    // Stops the webcam safely
+    function stopCamera() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+        video.style.display = "none";
+    }
+
+    // Triggers when user clicks the Round Camera Button
+    async function openCamera() {
+        clearState();
+        fileInput.value = ""; // Clear file input so the backend prioritizes the camera
+        
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+            video.style.display = "block"; // Show live feed
+        } catch (err) {
+            alert("Camera access denied or unavailable.");
+        }
+    }
+
+    // Triggers when user clicks 'Capture'
+    function captureImage() {
+        if (!stream) {
+            alert("Please start the camera first by clicking the round camera icon!");
+            return;
+        }
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Snap the picture
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        // Convert to Base64 and store in hidden input
+        const capturedData = canvas.toDataURL("image/png");
+        imageDataInput.value = capturedData; 
+
+        // Show the captured image to the user and turn off the live feed
+        preview.innerHTML = `<img src="${capturedData}" alt="Captured">`;
+        stopCamera();
+    }
+
+    // Triggers when user uploads a file directly
+    fileInput.addEventListener('change', function(e) {
+        clearState();
+        stopCamera(); // Turn off camera if it was running
+
+        const file = e.target.files[0];
+        if (!file) return;
+
+        // Read and display the uploaded file preview
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            preview.innerHTML = `<img src="${event.target.result}" alt="Uploaded">`;
+        };
+        reader.readAsDataURL(file);
+    });
+</script>
+
+</body>
+</html>
